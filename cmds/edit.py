@@ -26,7 +26,7 @@ def edit_text(fc, pref='', savefn=None):
                 for idx, ln in enumerate(lines)
             ))
             k = read_key()
-            if k == "\x07": # Ctrl+G - Help
+            if k == "^G": # Ctrl+G - Help
                 wp("""\033[1mHELP\033[0m
 
 Ctrl+S - Save
@@ -37,19 +37,19 @@ Ctrl+D - Clear everything
 
 Press Enter to close help""")
                 wait()
-            elif k == "\x13": # Ctrl+S - Save
+            elif k == "^S": # Ctrl+S - Save
                 if not isrecent:
                     if savefn is not None:
                         savefn(lines)
                     saved = '\n'.join(lines)
                     isrecent = True
-            if k == "\x18": # Ctrl+X - Exit
+            if k == "^X": # Ctrl+X - Exit
                 if (not isrecent) and savefn is not None:
                     wp("Save before exiting? [Y/n] > \5\n"+'\n'.join(PREF+ln for ln in lines))
                     if wait(wait_for='yn\n\r') != 'n':
                         savefn(lines)
                 return lines
-            elif k == "\x1A": # Ctrl+Z - Reset contents to last saved
+            elif k == "^Z": # Ctrl+Z - Reset contents to last saved
                 if not isrecent:
                     wp("Reset buffer? [y/N] > \5\n"+'\n'.join(PREF+ln for ln in lines))
                     if wait(wait_for='yn\n\r') == 'y':
@@ -57,7 +57,7 @@ Press Enter to close help""")
                         isrecent = True
                         line = 0
                         col = 0
-            elif k == "\x03": # Ctrl+C - Delete single line
+            elif k == "^C": # Ctrl+C - Delete single line
                 if len(lines) <= 1:
                     if lines != [""]:
                         isrecent = False
@@ -69,7 +69,7 @@ Press Enter to close help""")
                     lines.pop(line)
                     line = min(line, len(lines)-1)
                     col = min(len(lines[line]), col)
-            elif k == "\x04": # Ctrl+D - Clear
+            elif k == "^D": # Ctrl+D - Clear
                 if lines != [""]:
                     wp("Clear buffer? [y/N] > \5\n"+'\n'.join(PREF+ln for ln in lines))
                     if wait(wait_for='yn\n\r') == 'y':

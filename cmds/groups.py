@@ -1,13 +1,13 @@
 from read import WrapPrinter, wait, read_key
 from .edit import edit_file
-from string import ascii_lowercase
+from string import ascii_letters, digits
 import dir
 
 from random import shuffle
 
 GROUPS_FILE = '/groups.txt'
 ITEMS_FILE = '/items.txt'
-ALL_LETTERS = ascii_lowercase
+USABLE = list(ascii_letters+digits)
 def main(grps):
     groups = []
     items = None
@@ -40,6 +40,8 @@ def main(grps):
             ) for nam, conts in displgs
         )
 
+    groupIdx = lambda k: next((idx for idx, g in enumerate(groups) if g[0] == k), None)
+
     wp = WrapPrinter()
     def chooseItems(grp, origcur):
         shuffle(items)
@@ -55,9 +57,7 @@ def main(grps):
                 ])
             )
             k = read_key()
-            if k == "\x03": # Ctrl+C
-                return origcur
-            elif k == "\x04": # Ctrl+D
+            if k in ("^C", "^D"):
                 return origcur
             elif k in ('down', 'right'):
                 sel = min(len(items)-1, sel+1)
@@ -71,79 +71,95 @@ def main(grps):
             elif k in ('\n', '\r'):
                 return tuple(curs)
 
+    def groupDispl(groups):
+        if not groups:
+            return "No groups"
+        return "Groups:\n"+\
+            '\n'.join(' '+nam for nam, _ in groups)
+
     try:
         print(end='\033[?1049h\033[2J\033[H', flush=True)
         cmd = ''
         while True:
-            conts = [f"{idx+1}: {nam}" for idx, (nam, _) in enumerate(groups)]
             if cmd == '':
                 print(end='\033[2J\033[H')
                 wp(
                     f"> {cmd}\5"
-                    "\n  n: New group     d: Delete group"
-                    "\n  r: Rename group  i: Edit items"
-                    "\n  q: Quit (with preview)"
-                    "\n  Or type group number to edit selections"
-                    +('\n'+'\n'.join(conts) if conts else '')
+                    "\n  Ctrl+C: preview/exit"
+                    "\n  Tab: edit items"
+                    "\n  Or type a name to add/edit group"
+                    "\n"+groupDispl(groups)
                 )
-                k = wait(wait_for='1234567890drniq')
-                if k == 'n':
-                    try:
-                        nname = input("New group name (Ctrl+C to cancel)\n> ", wp=wp)
-                        groups.append([nname, []])
-                        groups.sort(key=lambda x: x[0])
-                    except (KeyboardInterrupt, EOFError):
-                        pass
-                elif k == 'i':
+                k = wait(wait_for=USABLE+['^C','^D', '\t'], special=True)
+                if k == '\t':
                     editItems()
-                elif k == 'q':
-                    wp('> q\5\nQuitting (on enter)\nPreview:\n'+end(groups, items))
-                    k = wait(wait_for=('\r', '\n', 'bs'), special=True)
-                    if k != 'bs':
+                elif k in ('^C', '^D'):
+                    wp('Ctrl+C again to quit, anything else to return\nPreview:\n'+end(groups, items))
+                    k = read_key()
+                    if k in ('^C', '^D'):
                         break
-                elif k != '0':
+                else:
                     cmd += k
             else:
-                conts = [n for n in conts if n.startswith(cmd.lstrip('dr'))]
-                act = cmd[0]
-                wp(
-                    f"> {cmd}\5\n" + {
-                        'd': "Deleting",
-                        'r': "Renaming"
-                    }.get(act, 'Edit selection for') + (
-                        ' ...'+('\n'+'\n'.join(conts) if conts else '')
-                        if len(conts) != 1 else
-                        conts[0][conts[0].index(':'):]+' (on enter)'
+                conts = [n for n, _ in groups if n.startswith(cmd.lstrip('dr'))]
+                if not conts:
+                    wp(
+                        f"> {cmd}\5"
+                        "\nNo groups matching"
+                        "\n  Enter: create group"
+                        "\n  Ctrl+C: clear command"
                     )
-                )
-                k = wait(wait_for=list('1234567890\r\n')+['bs'], special=True)
-                if k == 'bs':
-                    cmd = cmd[:-1]
-                elif k in '\r\n':
-                    if len(conts) != 1:
+                    k = wait(wait_for=list(USABLE)+['^C','^D', '\n','\r', 'bs'], special=True)
+                    if k in ('\n', '\r'):
+                        groups.append([cmd, []])
+                        groups.sort(key=lambda x: x[0])
                         continue
-                    cmd = ''
-                    idx = int(conts[0][:conts[0].index(':')])-1
-
-                    if act == 'd':
-                        groups.pop(idx)
-                    elif act == 'r':
+                elif len(conts) == 1:
+                    idx = groupIdx(conts[0])
+                    if its := groups[idx][1]:
+                        itstxt = f"{len(its)} items in group:\n"+\
+                            '\n'.join('  '+i for i in its)
+                    else:
+                        itstxt = "Empty group"
+                    wp(
+                        f"> {cmd}\5\033[90m"+groups[idx][0][len(cmd):]+"\033[0m"
+                        "\n  Enter: Edit contents"
+                        "\n  Ctrl+R: Rename group"
+                        "\n  Ctrl+X: Remove group"
+                        "\n  Ctrl+C: clear command\n"
+                        +itstxt
+                    )
+                    k = wait(wait_for=list(USABLE)+['^C','^D', '\n','\r', '^R', '^X', 'bs'], special=True)
+                    if k == '^R':
                         try:
                             nname = input(f"New group name for '{groups[idx][0]}' (Ctrl+C to cancel)\n> ", wp=wp)
                             groups[idx][0] = nname
                             groups.sort(key=lambda x: x[0])
+                            cmd = nname
                         except (KeyboardInterrupt, EOFError):
                             pass
-                    else:
+                        continue
+                    if k == '^X':
+                        groups.pop(idx)
+                        cmd = ""
+                        continue
+                    if k in ('\n', '\r'):
                         nam, curits = groups[idx]
-                        try:
-                            groups[idx] = (nam, chooseItems(nam, curits))
-                        except (KeyboardInterrupt, EOFError):
-                            pass
-                elif act in '123456789' or len(cmd) != 1 or k != '0':
+                        groups[idx] = (nam, chooseItems(nam, curits))
+                        continue
+                else:
+                    wp(
+                        f"> {cmd}\5  Ctrl+C: clear command"
+                        "\n"+groupDispl(groups)
+                    )
+                    k = wait(wait_for=list(USABLE)+['^C','^D', 'bs'], special=True)
+                if k == 'bs':
+                    cmd = cmd[:-1]
+                elif k in ('^C', '^D'):
+                    cmd = ""
+                else:
                     cmd += k
     finally:
         print(end='\033[?1049l', flush=True)
-        if len(items) == 0:
-            return
-        wp(end(groups, items))
+        if len(items) != 0:
+            print(end(groups, items))

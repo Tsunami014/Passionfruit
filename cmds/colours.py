@@ -11,7 +11,7 @@ Comma/dot - Brightness  |  Enter - Confirm
         col = f'\033[48;5;{16+b+w*6+r*36}m   \033[0m'
         print("|  "+col, end='\r')
         k = read_key()
-        if k in ("\r", "\n", "\x03", "\x04"):
+        if k in ("\r", "\n", "^C", "^D"):
             break
         elif k == "up":
             r = max(r-1, 0)

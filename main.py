@@ -74,11 +74,11 @@ while True:
         if k in ("\r", "\n"):
             wp(command.replace('\5', '', 1))
             break
-        elif k == "\x03": # Ctrl+C
+        elif k == "^C":
             wp(command.replace('\5', '^C', 1))
             buf = ""
             break
-        elif k == "\x04": # Ctrl+D
+        elif k == "^D": # Ctrl+D
             wp(command.replace('\5', '^D', 1))
             buf = "exit"
             break

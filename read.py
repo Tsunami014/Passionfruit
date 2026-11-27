@@ -44,25 +44,38 @@ class _GetchWindows:
 getch = _Getch()
 
 def read_key():
-    """Returns a single character, or a name like 'up', 'cleft', 'bs', 'cbs'."""
+    """Returns a single character, caret notation like '^C', or a name like 'up', 'bs'."""
     ch = getch()
-    if isinstance(ch, bytes): # Windows
+    if isinstance(ch, bytes):  # Windows
         if ch in (b"\x00", b"\xe0"):
             return {
                 b"H": "up", b"P": "down", b"K": "left", b"M": "right",
                 b"s": "cleft", b"t": "cright", b"S": "del", b"\x0f": "stab"
             }.get(getch(), "")
         ch = ch.decode(errors="ignore")
-        return {"\x08": "bs", "\x7f": "cbs"}.get(ch, ch)
-    if ch == "\x1b" and getch() == "[": # Unix arrow keys etc.
-        seq = ""
-        while not (seq[-1:].isalpha() or seq[-1:] == "~"):
-            seq += getch()
-        return {
-            "A": "up", "B": "down", "C": "right", "D": "left",
-            "1;5C": "cright", "1;5D": "cleft", "3~": "del", "Z": "stab"
-        }.get(seq, "")
-    return {"\x7f": "bs", "\x08": "cbs"}.get(ch, ch)
+        if ch == "\x08":
+            return "bs"
+        if ch == "\x7f":
+            return "cbs"
+    else:  # Unix / macOS
+        if ch == "\x1b" and getch() == "[":
+            seq = ""
+            while not (seq[-1:].isalpha() or seq[-1:] == "~"):
+                seq += getch()
+            return {
+                "A": "up", "B": "down", "C": "right", "D": "left",
+                "1;5C": "cright", "1;5D": "cleft", "3~": "del", "Z": "stab"
+            }.get(seq, "")
+        if ch == "\x7f":
+            return "bs"
+        if ch == "\x08":
+            return "cbs"
+
+    # Map Ctrl+A (\x01) through Ctrl+Z (\x1a) to ^A..^Z, excluding Tab, Enter, and Esc
+    if len(ch) == 1 and 1 <= ord(ch) <= 26 and ch not in ("\t", "\r", "\n"):
+        return f"^{chr(ord(ch) + 64)}"
+
+    return ch
 
 def wait(*prints, wait_for='\r\n', special=False):
     if prints:
@@ -71,10 +84,10 @@ def wait(*prints, wait_for='\r\n', special=False):
         k = read_key()
         if (special or len(k) == 1) and k in wait_for:
             return k
-        elif k == "\x03": # Ctrl+C
+        elif k == "^C":
             print("^C")
             raise KeyboardInterrupt
-        elif k == "\x04": # Ctrl+D
+        elif k == "^D":
             print("^D")
             raise EOFError
 
@@ -143,10 +156,10 @@ def newinp(prompt="", wp=None, start="", *, tabforcexit=False):
         if k in ("\r", "\n"):
             wp(full.replace('\5', '', 1))
             break
-        elif k == "\x03": # Ctrl+C
+        elif k == "^C":
             wp(full.replace('\5', '^C', 1))
             raise KeyboardInterrupt
-        elif k == "\x04": # Ctrl+D
+        elif k == "^D":
             wp(full.replace('\5', '^D', 1))
             raise EOFError
         elif k == "bs" and pos:
