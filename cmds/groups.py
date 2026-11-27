@@ -8,6 +8,9 @@ from random import shuffle
 GROUPS_FILE = '/groups.txt'
 ITEMS_FILE = '/items.txt'
 USABLE = list(ascii_letters+digits)
+INSTRUCT_COL = "\033[95m"
+GROUPS_COL = "\033[91m"
+ITEMS_COL = "\033[94m"
 def main(grps):
     groups = []
     items = None
@@ -43,15 +46,20 @@ def main(grps):
     groupIdx = lambda k: next((idx for idx, g in enumerate(groups) if g[0] == k), None)
 
     wp = WrapPrinter()
+    itemsfullhelp = True
     def chooseItems(grp, origcur):
+        nonlocal itemsfullhelp
         shuffle(items)
         sel = 0
         curs = set(origcur)
         while True:
             print(end='\033[2J\033[H')
             wp(
-                f"Select items for '{grp}' (tab/space to toggle, enter to save and return, ctrl+c to return without saving)\n"
-                +'\n'.join([
+                f"Select items for '{grp}'{INSTRUCT_COL}{' (Ctrl+G: Show help)' if not itemsfullhelp else ''}\n"
+                  +('  Tab/space: Toggle select  Ctrl+G: Hide help\n'
+                  '  Enter: Save and exit  Ctrl+C: Exit without saving\n'
+                  '\n' if itemsfullhelp else '')
+                +'\033[0m'+'\n'.join([
                     ('>\5' if idx == sel else ' ')+('*' if it in curs else ' ')+it
                     for idx, it in enumerate(items)
                 ])
@@ -59,6 +67,8 @@ def main(grps):
             k = read_key()
             if k in ("^C", "^D"):
                 return origcur
+            elif k == '^G':
+                itemsfullhelp = not itemsfullhelp
             elif k in ('down', 'right'):
                 sel = min(len(items)-1, sel+1)
             elif k in ('up', 'left'):
@@ -73,26 +83,32 @@ def main(grps):
 
     def groupDispl(groups):
         if not groups:
-            return "No groups"
-        return "Groups:\n"+\
+            return GROUPS_COL+"No groups"
+        return "Groups:\n"+GROUPS_COL+\
             '\n'.join(' '+nam for nam, _ in groups)
 
+    fullhelp = True
     try:
         print(end='\033[?1049h\033[2J\033[H', flush=True)
         cmd = ''
         while True:
             if cmd == '':
                 print(end='\033[2J\033[H')
-                wp(
-                    f"> {cmd}\5"
-                    "\n  Ctrl+C: preview/exit"
-                    "\n  Tab: edit items"
+                wp((
+                    f"> {cmd}\5{INSTRUCT_COL}"
+                    "\n  Ctrl+C: preview/exit  Tab: edit items"
+                    "\n  Ctrl+G: Hide help"
                     "\n  Or type a name to add/edit group"
-                    "\n"+groupDispl(groups)
-                )
-                k = wait(wait_for=USABLE+['^C','^D', '\t'], special=True)
+                    "\n\033[0m"+groupDispl(groups)+'\033[0m'
+                ) if fullhelp else (
+                    f"> {cmd}\5{INSTRUCT_COL}\n  Ctrl+G: Show help"
+                    "\n\033[0m"+groupDispl(groups)+'\033[0m'
+                ))
+                k = wait(wait_for=USABLE+['^G', '^C','^D', '\t'], special=True)
                 if k == '\t':
                     editItems()
+                elif k == '^G':
+                    fullhelp = not fullhelp
                 elif k in ('^C', '^D'):
                     wp('Ctrl+C again to quit, anything else to return\nPreview:\n'+end(groups, items))
                     k = read_key()
@@ -105,11 +121,15 @@ def main(grps):
                 if not conts:
                     wp(
                         f"> {cmd}\5"
-                        "\nNo groups matching"
-                        "\n  Enter: create group"
-                        "\n  Ctrl+C: clear command"
+                        f"\n{GROUPS_COL}No groups matching{INSTRUCT_COL}  "+(
+                            "(Ctrl+G: Hide help)"
+                            "\n  Enter: Create group"
+                            "\n  Ctrl+C: Clear command"
+                            if fullhelp else
+                            "(Ctrl+G: Show help)"
+                        )+"\033[0m"
                     )
-                    k = wait(wait_for=list(USABLE)+['^C','^D', '\n','\r', 'bs'], special=True)
+                    k = wait(wait_for=list(USABLE)+['^G', '^C','^D', '\n','\r', 'bs'], special=True)
                     if k in ('\n', '\r'):
                         groups.append([cmd, []])
                         groups.sort(key=lambda x: x[0])
@@ -117,19 +137,20 @@ def main(grps):
                 elif len(conts) == 1:
                     idx = groupIdx(conts[0])
                     if its := groups[idx][1]:
-                        itstxt = f"{len(its)} items in group:\n"+\
-                            '\n'.join('  '+i for i in its)
+                        itstxt = f"{len(its)} items in group:\n"+ITEMS_COL+\
+                            '\n'.join(' '+i for i in its)+'\033[0m'
                     else:
                         itstxt = "Empty group"
                     wp(
-                        f"> {cmd}\5\033[90m"+groups[idx][0][len(cmd):]+"\033[0m"
-                        "\n  Enter: Edit contents"
-                        "\n  Ctrl+R: Rename group"
-                        "\n  Ctrl+X: Remove group"
-                        "\n  Ctrl+C: clear command\n"
-                        +itstxt
+                        f"> {cmd}\5\033[90m"+groups[idx][0][len(cmd):]+INSTRUCT_COL+(
+                            "\n  Enter: Edit contents"
+                            "\n  Ctrl+R: Rename group  Ctrl+X: Remove group"
+                            "\n  Ctrl+C: Clear command  Ctrl+G: Hide help"
+                            if fullhelp else
+                            "\n  Ctrl+G: Show help"
+                        )+"\n\033[0m"+itstxt
                     )
-                    k = wait(wait_for=list(USABLE)+['^C','^D', '\n','\r', '^R', '^X', 'bs'], special=True)
+                    k = wait(wait_for=list(USABLE)+['^G', '^C','^D', '\n','\r', '^R', '^X', 'bs'], special=True)
                     if k == '^R':
                         try:
                             nname = input(f"New group name for '{groups[idx][0]}' (Ctrl+C to cancel)\n> ", wp=wp)
@@ -149,12 +170,14 @@ def main(grps):
                         continue
                 else:
                     wp(
-                        f"> {cmd}\5  Ctrl+C: clear command"
-                        "\n"+groupDispl(groups)
+                        f"> {cmd}\5\n  {INSTRUCT_COL}Ctrl+C: Clear command\033[0m"
+                        "\n"+groupDispl(groups)+'\033[0m'
                     )
-                    k = wait(wait_for=list(USABLE)+['^C','^D', 'bs'], special=True)
+                    k = wait(wait_for=list(USABLE)+['^G', '^C','^D', 'bs'], special=True)
                 if k == 'bs':
                     cmd = cmd[:-1]
+                elif k == '^G':
+                    fullhelp = not fullhelp
                 elif k in ('^C', '^D'):
                     cmd = ""
                 else:
