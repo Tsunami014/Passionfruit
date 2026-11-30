@@ -60,7 +60,7 @@ def main(grps):
                   '  Enter: Save and exit  Ctrl+C: Exit without saving\n'
                   '\n' if itemsfullhelp else '')
                 +'\033[0m'+'\n'.join([
-                    ('>\5' if idx == sel else ' ')+('*' if it in curs else ' ')+it
+                    ('\033[1m>\5' if idx == sel else ' ')+('\033[93m*\033[39m' if it in curs else ' ')+it+'\033[0m'
                     for idx, it in enumerate(items)
                 ])
             )
@@ -78,8 +78,9 @@ def main(grps):
                     curs.remove(curit)
                 else:
                     curs.add(curit)
+                sel = min(len(items)-1, sel+1)
             elif k in ('\n', '\r'):
-                return tuple(curs)
+                return tuple(sorted(curs))
 
     def groupDispl(groups):
         if not groups:
@@ -166,7 +167,7 @@ def main(grps):
                         continue
                     if k in ('\n', '\r'):
                         nam, curits = groups[idx]
-                        groups[idx] = (nam, chooseItems(nam, curits))
+                        groups[idx] = [nam, chooseItems(nam, curits)]
                         continue
                 else:
                     wp(
