@@ -8,7 +8,6 @@ HELPS = [
     """
 Ctrl+G again: Hints help
 Ctrl+E: Edit persona list
-Ctrl+P: Choose persona to switch to
 Ctrl+T: Get suggested a random topic of conversation
 Ctrl+U: Switch colour scheme for future messages
 Ctrl+C: Exit
@@ -91,8 +90,6 @@ def main(pstxt, init=True):
                 return -2
             per = per % len(personas)
             dat['prompt'] = prompt()
-            return 1
-        if k == "^P":
             return 1
 
         out = None
