@@ -166,7 +166,7 @@ class SavePrinter(WrapPrinter):
         self.last = None
 
 
-def newinp(prompt="", wp=None, start="", *, handle=None):
+def newinp(prompt="", wp=None, start="", *, handle=None, extra=None):
     if wp is None:
         wp = WrapPrinter()
     buf = start
@@ -175,6 +175,8 @@ def newinp(prompt="", wp=None, start="", *, handle=None):
     while True:
         if not skipnxt:
             full = prompt+buf[:pos]+'\5'+buf[pos:]
+            if extra is not None:
+                full = extra(full)
             wp(full, end="")
         else:
             skipnxt = False

@@ -1,7 +1,7 @@
 import os
 import sys
 from cmds import COMMANDS
-from read import read_key, WrapPrinter
+from read import SavePrinter
 import difflib
 import dir
 import re
@@ -18,113 +18,98 @@ PARSE_CMD_RE = re.compile(r'"((?:\\\\|\\"|[^"])+)"|([^ ]+)')
 def parse_cmd(buf):
     return [it for m in PARSE_CMD_RE.finditer(buf) for it in m.groups() if it is not None]
 
+def getSuggest(txt, end):
+    suggest = ''
+    fail = False
+    if s := txt.lstrip():
+        cmd, *args = parse_cmd(s)
+        if cmd in COMMANDS:
+            desc = COMMANDS[cmd][1].lstrip('-')[1:]
+        else:
+            desc = "Unknown command!"
+            fail = True
+        if end:
+            if s[-1] == ' ' or len(args) > 0:
+                if not fail:
+                    argopts = COMMANDS[cmd][2]
+                    if argopts is False:
+                        if len(args) != 0:
+                            desc = "Too many arguments!"
+                            fail = True
+                    elif argopts is not None:
+                        if len(args) == 0 or s[-1] == ' ':
+                            out = argopts(args+[''])
+                        else:
+                            out = argopts(args)
+                        if out and out[0] == '\3':
+                            desc = out
+                            fail = True
+                        elif args:
+                            suggest = (out or '')[len(args[-1]):]
+                        else:
+                            suggest = out or ''
+            else:
+                for c in sorted(COMMANDS.keys()):
+                    if c.startswith(cmd):
+                        suggest = c[len(cmd):]
+                        break
+    else:
+        desc = None
+    return suggest, fail, desc
+
+def extra(txt):
+    suggest, fail, desc = getSuggest(txt.replace('\5', '', 1), txt[-1] == '\5')
+    col = f"\033[{91 if fail else (95 if desc is not None else 37)}m"
+    pth = dir.nicePth()
+    return (
+        f"\033[92m{pth}\033[0m {col}$\033[0m "
+        +txt+'\3'+
+        (f"\033[37m{suggest}\033[0m\n{' '*(3+len(pth))}{col}└─ "+desc if desc is not None else "\n")
+    )
+
+h = None
+def handle(k, dat):
+    global h
+    if k == "\t":
+        suggest, _, __ = getSuggest(dat['buf'], dat['pos'] == len(dat['buf']))
+        if suggest:
+            dat['buf'] += suggest
+            dat['pos'] = len(dat['buf'])
+        return 1
+    if k == "up" and h:
+        h -= 1
+        dat['buf'] = history[h]
+        dat['pos'] = len(dat['buf'])
+        return 1
+    if k == "down" and h < len(history):
+        h += 1
+        dat['buf'] = history[h] if h < len(history) else ""
+        dat['pos'] = len(dat['buf'])
+        return 1
+    return 0
+
 print("Run 'help' for a list of all posible commands")
 history = []
 while True:
     buf = ""
     pos = 0
     h = len(history)
-    wp = WrapPrinter()
-    while True:
-        suggest = ''
-        fail = False
-        if s := buf.lstrip():
-            cmd, *args = parse_cmd(s)
-            if cmd in COMMANDS:
-                desc = COMMANDS[cmd][1].lstrip('-')[1:]
-            else:
-                desc = "Unknown command!"
-                fail = True
-            if pos == len(buf):
-                if s[-1] == ' ' or len(args) > 0:
-                    if not fail:
-                        argopts = COMMANDS[cmd][2]
-                        if argopts is False:
-                            if len(args) != 0:
-                                desc = "Too many arguments!"
-                                fail = True
-                        elif argopts is not None:
-                            if len(args) == 0 or s[-1] == ' ':
-                                out = argopts(args+[''])
-                            else:
-                                out = argopts(args)
-                            if out and out[0] == '\3':
-                                desc = out
-                                fail = True
-                            elif args:
-                                suggest = (out or '')[len(args[-1]):]
-                            else:
-                                suggest = out or ''
-                else:
-                    for c in sorted(COMMANDS.keys()):
-                        if c.startswith(cmd):
-                            suggest = c[len(cmd):]
-                            break
-        else:
-            desc = None
-        col = f"\033[{91 if fail else (95 if desc is not None else 37)}m"
-        pth = dir.nicePth()
-        command = (
-            f"\033[92m{pth}\033[0m {col}$\033[0m "
-            f"{buf[:pos]}\5{buf[pos:]}"
-        )
-        suff = f"\033[37m{suggest}\033[0m\n{' '*(3+len(pth))}{col}└─ "+desc if desc is not None else "\n"
-        wp(command+suff, end="")
-        k = read_key()
-        if k in ("\r", "\n"):
-            wp(command.replace('\5', '', 1))
-            break
-        elif k == "^C":
-            wp(command.replace('\5', '^C', 1))
-            buf = ""
-            break
-        elif k == "^D": # Ctrl+D
-            wp(command.replace('\5', '^D', 1))
-            buf = "exit"
-            break
-        elif k == "\t":
-            if suggest:
-                buf += suggest
-                pos = len(buf)
-        elif k == "bs" and pos:
-            buf, pos = buf[:pos - 1] + buf[pos:], pos - 1
-        elif k == "del":
-            buf = buf[:pos] + buf[pos + 1:]
-        elif k in ("cbs", "cleft"): # jump / delete back one word
-            i = pos
-            while i and buf[i - 1] == " ":
-                i -= 1
-            while i and buf[i - 1] != " ":
-                i -= 1
-            buf, pos = (buf[:i] + buf[pos:], i) if k == "cbs" else (buf, i)
-        elif k == "cright":
-            while pos < len(buf) and buf[pos] == " ":
-                pos += 1
-            while pos < len(buf) and buf[pos] != " ":
-                pos += 1
-        elif k == "left":
-            pos = max(0, pos - 1)
-        elif k == "right":
-            pos = min(len(buf), pos + 1)
-        elif k == "up" and h:
-            h -= 1
-            buf = history[h]
-            pos = len(buf)
-        elif k == "down" and h < len(history):
-            h += 1
-            buf = history[h] if h < len(history) else ""
-            pos = len(buf)
-        elif len(k) == 1 and k.isprintable():
-            buf, pos = buf[:pos] + k + buf[pos:], pos + 1
+    wp = SavePrinter()
+    try:
+        out = input(wp=wp, handle=handle, extra=extra)
+    except KeyboardInterrupt:
+        out = ""
+    except EOFError:
+        out = "exit"
+    wp(wp.last.rpartition('\3')[0])
 
-
-    buf = buf.strip()
-    if not buf:
+    out = out.strip()
+    if not out:
         continue
-    cmd, *args = parse_cmd(buf)
+    cmd, *args = parse_cmd(out)
     if cmd == "exit":
         break
-    history.append(buf)
+    history.append(out)
 
     try:
         repeated = False
