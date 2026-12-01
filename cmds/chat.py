@@ -23,7 +23,7 @@ NAME_RE = re.compile(r'^\s*(.+?)\s*(?:\(([^()]+)\)\s*)?$')
 PERSONAS_FILE = '/personas.txt'
 COLS = [166, 209, 220, 112, 37, 69, 63, 98, 169]
 def main(pstxt, init=True):
-    with open('data/convtopics.txt') as f:
+    with open(dir.DATA+'/convtopics.txt') as f:
         TOPICS = [o for i in f.readlines() if (o := i[:-1])]
 
     if not pstxt:

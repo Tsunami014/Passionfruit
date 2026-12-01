@@ -1,18 +1,11 @@
 import os
-import sys
 from cmds import COMMANDS
 from read import SavePrinter
 import difflib
 import dir
 import re
 
-if getattr(sys, "frozen", False):
-    base = os.path.dirname(sys.executable)
-else:
-    base = os.path.dirname(os.path.abspath(__file__))
-os.chdir(base)
-
-os.system("")  # lets Windows terminals understand ANSI escape codes
+os.system("")  # lets Windows terminals understand ANSI escape codes... apparently...
 
 PARSE_CMD_RE = re.compile(r'"((?:\\\\|\\"|[^"])+)"|([^ ]+)')
 def parse_cmd(buf):

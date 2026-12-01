@@ -1,5 +1,6 @@
 from read import read_key, wait
 from random import choice, randint
+import dir
 
 def choose_col():
     print("""
@@ -28,7 +29,7 @@ Comma/dot - Brightness  |  Enter - Confirm
     print(f"\r\033[2A\033[J> {col}")
 
 def colAssoc(_):
-    with open('data/colourables.txt') as f:
+    with open(dir.DATA+'/colourables.txt') as f:
         print(f"What colour would fit \033[1m{choice(f.readlines()).strip()}\033[0m?")
         wait("(Think about it, then enter to pick colour)")
         print(end='\r\033[J')

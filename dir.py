@@ -1,6 +1,8 @@
 import os
 import shutil
 from collections import deque
+DATA = os.path.join(os.path.dirname(__file__), "data")
+
 PTH = '/' # Must end with / and start with /
 def nicePth():
     if PTH == '/':
