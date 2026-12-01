@@ -71,10 +71,11 @@ def read_key():
         if ch == "\x08":
             return "cbs"
 
-    # Map Ctrl+A (\x01) through Ctrl+Z (\x1a) to ^A..^Z, excluding Tab, Enter, and Esc
-    if len(ch) == 1 and 1 <= ord(ch) <= 26 and ch not in ("\t", "\r", "\n"):
+    if ch == "\x1f":
+        return "^/" # Same as ^_
+    # Map Ctrl+A (\x01) through Ctrl+_ (\x1f) to ^A..^Z, ^\, ^], ^^
+    if len(ch) == 1 and 1 <= ord(ch) <= 30 and ch not in ("\t", "\r", "\n"):
         return f"^{chr(ord(ch) + 64)}"
-
     return ch
 
 def wait(*prints, wait_for='\r\n', special=False):
@@ -94,10 +95,12 @@ def wait(*prints, wait_for='\r\n', special=False):
 WP_Repl_Re = re.compile(r'\033\[[0-9;]+m')
 class WrapPrinter:
     """Prints multiple lines of text and remembers how much they wrapped.
-    \5 inserts the cursor at that position.
+    \\5 inserts the cursor at that position.
+    \\3 is not printed, and can be used for anything.
     This only works if this is the last thing being printed, there are no ansi in the text apart from colours, and there is no text on the same line as where this starts.
     This handles clearing old text, no need for you to do that manually
     """
+    __slots__ = ['oldtxt']
     def __init__(self):
         self.oldtxt = ""
 
@@ -129,7 +132,7 @@ class WrapPrinter:
 
         ntxt = ' '.join(parts)+end
         ntxt = ntxt.replace('\5', '', ntxt.count('\5')-1)
-        vis = WP_Repl_Re.sub('', ntxt).rstrip('\5')
+        vis = WP_Repl_Re.sub('', ntxt.replace('\3', '')).rstrip('\5')
         if (cursidx := vis.rfind('\5')) != -1:
             curslndiff, col = self._getlndiff(vis, cursidx, mxwid)
             up = '' if curslndiff <= 0 else f'\033[{curslndiff}A'
@@ -143,16 +146,56 @@ class WrapPrinter:
             print(pref+ntxt+wrap, end="", flush=True)
         self.oldtxt = vis
 
+    def release(self):
+        self.oldtxt = ""
 
-def newinp(prompt="", wp=None, start="", *, tabforcexit=False):
+class SavePrinter(WrapPrinter):
+    """Saves the current text in `self.last`"""
+    __slots__ = ['last']
+    def __init__(self):
+        super().__init__()
+        self.last = None
+
+    def __call__(self, *parts, end="\n"):
+        ntxt = ' '.join(parts)+end
+        self.last = ntxt
+        super().__call__(ntxt, end='')
+
+    def release(self):
+        super().release()
+        self.last = None
+
+
+def newinp(prompt="", wp=None, start="", *, handle=None):
     if wp is None:
         wp = WrapPrinter()
     buf = start
     pos = len(start)
+    skipnxt = False
     while True:
-        full = prompt+buf[:pos]+'\5'+buf[pos:]
-        wp(full, end="")
+        if not skipnxt:
+            full = prompt+buf[:pos]+'\5'+buf[pos:]
+            wp(full, end="")
+        else:
+            skipnxt = False
         k = read_key()
+        if handle is not None:
+            dat = {
+                'buf': buf,
+                'pos': pos,
+                'prompt': prompt
+            }
+            code = handle(k, dat)
+            buf, pos, prompt = dat['buf'], dat['pos'], dat['prompt']
+            if code == -2:
+                return None
+            elif code == -1:
+                break
+            elif code == 1:
+                continue
+            elif code == 2:
+                skipnxt = True
+                continue
         if k in ("\r", "\n"):
             wp(full.replace('\5', '', 1))
             break
@@ -183,9 +226,6 @@ def newinp(prompt="", wp=None, start="", *, tabforcexit=False):
         elif k == "right":
             pos = min(len(buf), pos + 1)
         elif k == "\t":
-            if tabforcexit:
-                wp(end="")
-                return buf+'\t'
             buf, pos = buf[:pos] + '    ' + buf[pos:], pos + 4
         elif len(k) == 1 and k.isprintable():
             buf, pos = buf[:pos] + k + buf[pos:], pos + 1

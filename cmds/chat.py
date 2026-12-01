@@ -1,104 +1,120 @@
 from .edit import edit_file
-from read import newinp, WrapPrinter
+from read import newinp, SavePrinter
 from random import choice, randint
 import dir
 import re
 
+HELPS = [
+    """
+Ctrl+G again: Hints help
+Ctrl+E: Edit persona list
+Ctrl+P: Choose persona to switch to
+Ctrl+T: Get suggested a random topic of conversation
+Ctrl+U: Switch colour scheme for future messages
+Ctrl+C: Exit
+""", """
+Ctrl+G again: Regular help
+
+This is for you to chat with different 'personas' of yourself!
+They could be anything, e.g. "happiness", "anger", or even just random names/colours you like.
+The idea is you can role-play as different personas of yourself (some sample questions for thought are provided with Ctrl+T), but feel free to use this how you like.
+"""]
+
 NAME_RE = re.compile(r'^\s*(.+?)\s*(?:\(([^()]+)\)\s*)?$')
 PERSONAS_FILE = '/personas.txt'
 COLS = [166, 209, 220, 112, 37, 69, 63, 98, 169]
-def main(personas, init=True):
+def main(pstxt, init=True):
     with open('data/convtopics.txt') as f:
         TOPICS = [o for i in f.readlines() if (o := i[:-1])]
 
-    if not personas:
+    if not pstxt:
         edit_file((PERSONAS_FILE,), extra="Put all personas on new lines")
         items = dir.cat((PERSONAS_FILE,))
         if items is None:
             return
-        personas = items.split('\n')
+        pstxt = items.split('\n')
 
-    personas = [t for i in personas if (t := i.strip())]
-    if len(personas) == 0:
-        print("\033[91mNo items!\033[0m")
+    personas, names, name_lookup = None, None, None
+    def parsePersonas(txt):
+        nonlocal personas, names, name_lookup
+        personas = [t for i in txt if (t := i.strip())]
+        if len(personas) == 0:
+            print("\033[91mNo personas!\033[0m")
+            return False
+
+        names = [NAME_RE.match(it).group(1) for it in personas]
+        name_lookup = {
+            nam.lower(): idx for idx, it in enumerate(personas) for m in NAME_RE.finditer(it) for nam in m.groups() if nam is not None
+        }
+        return True
+    if not parsePersonas(pstxt):
         return
 
-    name_lookup = {
-        nam.lower(): idx for idx, it in enumerate(personas) for m in NAME_RE.finditer(it) for nam in m.groups() if nam is not None
-    }
-    names = [NAME_RE.match(it).group(1) for it in personas]
-
     if init:
-        print("\033[37m\\help to list commands\033[0m")
+        print("\033[37mCtrl+G to list commands\033[0m")
     per = 0
-    wp = WrapPrinter()
-    pref = ""
+    wp = SavePrinter()
     offs = randint(0, len(COLS)-1)
-    nxt = ""
-    while True:
-        prompt = f"\033[1;38;5;{COLS[(per+offs)%len(COLS)]}m{names[per]} > \033[0m"
-        inp = newinp(pref+prompt, wp, nxt, tabforcexit=True)
-        if inp.endswith('\t'):
-            nxt = inp[:-1]
-            inp = '\\s'
-        else:
-            nxt = ""
-        if inp.startswith('\\'):
-            fail = False
-            inf = ""
-            cmd, _, args = inp[1:].partition(' ')
-            args = args.strip()
-            match cmd.lower():
-                case "help"|"h":
-                    inf = """
-\\what  If you are confused about what this is (\\w)
-\\switch [name]  Switches persona to [name] (\\s)
-\\list  Lists all personas (\\l)
-\\hint  Some info that may help make using this easier (\\h)
-\\topic  Get suggested a random topic of conversation (\\t)
-\\col [col]  Switch colour scheme for future messages (randomly, or to provided number) (\\c)
-"""[1:-1]
-                case "what"|"w":
-                    inf = """
-This is for you to chat with different 'personas' of yourself!
-They could be anything, e.g. "happiness", "anger", or even just random names you like.
-The aim is to role-play as the persona of yourself.
-You can use this just for fun, or use some of the questions in \\topic (or think of your own questions) to have a chat with yourself about yourself!
-"""[1:-1]
-                case "col"|"c":
-                    if args:
-                        try:
-                            offs = int(args)
-                        except ValueError:
-                            fail = True
-                            inf = f"Input not a number: '{args}'!"
-                    else:
-                        offs = randint(0, len(COLS)-1)
-                case "list"|"l":
-                    inf = "\n".join(personas)
-                case "switch"|"s":
-                    if args:
-                        idx = name_lookup.get(args.lower(), None)
-                        if idx is None:
-                            fail = True
-                            inf = f"Unknown persona '{args}'! Try running \\list"
-                        else:
-                            per = idx
-                    else:
-                        per = (per+1) % len(personas)
-                case "topic"|"t":
-                    inf = choice(TOPICS)
-                case "hint"|"h":
-                    inf = """
-You can end a name with (nickname) and use the nickname when switching to switch faster!
-This can even be one letter long to make it very fast!
-Also, pressing tab will quick switch between personas!
-"""[1:-1]
-                case _:
-                    fail = True
-                    inf = f"Unknown command '\\{cmd}'! Try running \\help"
-            pref = f'\033[{31 if fail else 36}m{inf}\033[0m\n' if inf else ''
-        else:
-            wp(prompt+inp)
-            wp = WrapPrinter()
-            pref = ""
+
+    def prompt():
+        return f"\033[1;38;5;{COLS[(per+offs)%len(COLS)]}m{names[per]} > \033[0m"
+
+    helpstatus = 0
+    def handle(k, dat):
+        nonlocal per, helpstatus, offs
+        ohs = helpstatus
+        helpstatus = 0
+        if k == "\t":
+            per = (per+1) % len(personas)
+            dat['prompt'] = prompt()
+            return 1
+        if k == "stab":
+            per -= 1
+            if per < 0:
+                per += len(personas)
+            dat['prompt'] = prompt()
+            return 1
+        if len(k) != 2:
+            return 0
+
+        if k == "^U":
+            offs = randint(0, len(COLS)-1)
+            dat['prompt'] = prompt()
+            return 1
+        if k == "^E":
+            edit_file((PERSONAS_FILE,), extra="Put all personas on new lines")
+            items = dir.cat((PERSONAS_FILE,))
+            if items is None:
+                return -2
+            pstxt = items.split('\n')
+            if not parsePersonas(pstxt):
+                return -2
+            per = per % len(personas)
+            dat['prompt'] = prompt()
+            return 1
+        if k == "^P":
+            return 1
+
+        out = None
+        if k == "^G":
+            out = HELPS[ohs][1:-1]
+            helpstatus = (ohs+1)%len(HELPS)
+        elif k == "^T":
+            out = choice(TOPICS)
+
+        if out is not None:
+            wp('\033[36m'+out+'\033[0m\n\3'+wp.last.rpartition('\3')[-1])
+            return 2
+        return 0
+
+    try:
+        while True:
+            inp = newinp(
+                prompt(), wp, handle=handle
+            )
+            if inp is None:
+                return
+            wp(prompt()+inp)
+            wp.release()
+    except (KeyboardInterrupt, EOFError):
+        wp()
