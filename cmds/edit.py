@@ -165,10 +165,11 @@ def edit_file(a, *, extra=""):
     else:
         # Create file if does not exist
         os.makedirs(os.path.dirname(fpth), exist_ok=True)
-        with open(fpth, "a"):
-            pass
-        with open(fpth) as f:
-            fc = f.read()
+        if os.path.exists(fpth):
+            with open(fpth) as f:
+                fc = f.read()
+        else:
+            fc = ""
         rpth = root_pth(fpth)
         def save(outlns):
             with open(fpth, 'w+') as f:
